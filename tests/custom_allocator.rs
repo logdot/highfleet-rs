@@ -84,13 +84,20 @@ fn escadra_string_uses_custom_allocator_for_heap_storage() {
         let mut string = EscadraString::from("short");
         assert_eq!(ALLOC_COUNT.load(Ordering::Relaxed) - allocs_before, 0);
 
-        string.set_string(&"long enough to spill onto the heap".to_string());
+        string.set_string("long enough to spill onto the heap");
+        assert_eq!(ALLOC_COUNT.load(Ordering::Relaxed) - allocs_before, 1);
+
+        // Overwriting with a shorter string reuses the existing heap buffer in place.
+        string.set_string("fits in existing heap buffer");
+        assert_eq!(ALLOC_COUNT.load(Ordering::Relaxed) - allocs_before, 1);
+        assert_eq!(string.get_string(), "fits in existing heap buffer");
+
         string.set_string(
-            &"even longer string that forces a replacement heap allocation".to_string(),
+            "even longer string that exceeds the current 64-byte buffer and forces reallocation",
         );
         assert_eq!(
             string.get_string(),
-            "even longer string that forces a replacement heap allocation"
+            "even longer string that exceeds the current 64-byte buffer and forces reallocation"
         );
     }
 

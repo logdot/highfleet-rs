@@ -66,8 +66,14 @@ impl EscadraString {
     }
 
     /// Writes the given string into the `EscadraString`.
-    pub fn set_string(&mut self, string: &String) {
-        if self.max_length > 15 || string.len() > 15 {
+    pub fn set_string(&mut self, string: &str) {
+        let on_heap = self.max_length > 15;
+        if on_heap && string.len() <= self.max_length as usize {
+            unsafe {
+                ptr::copy_nonoverlapping(string.as_ptr(), self.string.pointer, string.len());
+                *self.string.pointer.add(string.len()) = b'\0';
+            }
+        } else if on_heap || string.len() > 15 {
             unsafe {
                 let mut size: usize = (self.max_length + 1).try_into().unwrap();
                 while size <= string.len() {
@@ -85,7 +91,7 @@ impl EscadraString {
                 ptr::copy_nonoverlapping(string.as_ptr(), new_pointer, string.len());
                 *new_pointer.add(string.len()) = b'\0';
 
-                if self.max_length > 15 {
+                if on_heap {
                     allocator::free(self.string.pointer.cast());
                 }
 
@@ -131,7 +137,7 @@ impl From<EscadraString> for String {
 impl From<&str> for EscadraString {
     fn from(value: &str) -> Self {
         let mut es = EscadraString::new();
-        es.set_string(&value.to_string());
+        es.set_string(value);
         es
     }
 }
