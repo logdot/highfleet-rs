@@ -8,7 +8,7 @@ use std::{
 
 use highfleet::{
     allocator::{self, Allocator, AlreadyInitializedError},
-    general::{CVec, EscadraString},
+    general::{CVec, EscadraString, TllContainer},
 };
 
 static INIT: Once = Once::new();
@@ -43,13 +43,13 @@ fn ensure_custom_allocator() {
 
 #[test]
 fn custom_allocator_can_be_initialized_once() {
-    let _guard = TEST_LOCK.lock().unwrap();
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     ensure_custom_allocator();
 }
 
 #[test]
 fn cvec_uses_custom_allocator_for_growth_and_drop() {
-    let _guard = TEST_LOCK.lock().unwrap();
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     ensure_custom_allocator();
 
     let allocs_before = ALLOC_COUNT.load(Ordering::Relaxed);
@@ -74,7 +74,7 @@ fn cvec_uses_custom_allocator_for_growth_and_drop() {
 
 #[test]
 fn escadra_string_uses_custom_allocator_for_heap_storage() {
-    let _guard = TEST_LOCK.lock().unwrap();
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     ensure_custom_allocator();
 
     let allocs_before = ALLOC_COUNT.load(Ordering::Relaxed);
@@ -101,4 +101,26 @@ fn escadra_string_uses_custom_allocator_for_heap_storage() {
         allocs, frees,
         "every EscadraString allocation must be freed"
     );
+}
+
+#[test]
+fn tll_container_uses_custom_allocator_for_nodes_and_sentinel() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    ensure_custom_allocator();
+
+    let allocs_before = ALLOC_COUNT.load(Ordering::Relaxed);
+    let frees_before = FREE_COUNT.load(Ordering::Relaxed);
+
+    {
+        let mut tree = TllContainer::<i32, i32>::new();
+        tree.insert(2, 20);
+        tree.insert(1, 10);
+        tree.insert(3, 30);
+        assert_eq!(tree.len(), 3);
+    }
+
+    let allocs = ALLOC_COUNT.load(Ordering::Relaxed) - allocs_before;
+    let frees = FREE_COUNT.load(Ordering::Relaxed) - frees_before;
+    assert_eq!(allocs, 4, "expected 1 sentinel + 3 nodes allocated");
+    assert_eq!(allocs, frees, "every TllContainer allocation must be freed");
 }

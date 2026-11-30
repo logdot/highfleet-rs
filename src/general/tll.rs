@@ -1,4 +1,7 @@
-//! Owned, libc-allocated red-black trees with the native HighFleet map layout (`std::map<K, V>`).
+//! Owned red-black trees with the native HighFleet map layout (`std::map<K, V>`).
+//!
+//! Node storage is allocated and freed through [`crate::allocator`], which defaults to `libc`
+//! and can be configured once at startup to use the game's CRT heap.
 //!
 //! [`TllContainer`] owns a sentinel and its real [`Tll`] nodes.
 //! Use [`TllContainer::get_items`] or [`TllContainer::get_map`] for normal payload access.
@@ -25,6 +28,7 @@
 //! Sentinel payload storage is never initialized.
 //! This tree is distinct from the circular [`SentinelList`](super::SentinelList) headers used by Node's child/joint collections.
 
+use crate::allocator;
 use std::{
     alloc::{handle_alloc_error, Layout},
     hash::Hash,
@@ -36,11 +40,11 @@ use std::{
 ///
 /// # Ownership and cleanup
 ///
-/// Construction owns libc-allocated storage; see [`Self::new`] for allocation requirements.
+/// Construction owns storage allocated through [`crate::allocator`]; see [`Self::new`] for allocation requirements.
 /// [`Clone::clone`] creates an independent tree and clones its initialized keys and values.
 /// Dropping the container destroys each real key/value once and frees every node and the sentinel, without reading or dropping sentinel payloads.
 /// Cleanup follows each payload's own [`Drop`] implementation.
-/// A [`CVec`](super::CVec) payload drops its initialized elements and frees its libc-allocated storage.
+/// A [`CVec`](super::CVec) payload drops its initialized elements and frees its storage through [`crate::allocator`].
 /// Raw pointer targets are not recursively destroyed, including targets of raw pointer elements inside a vector payload.
 ///
 /// # Native interoperability
@@ -53,7 +57,7 @@ use std::{
 ///
 /// # Invariants
 ///
-/// Every allocation must come from a compatible libc allocator.
+/// Every allocation must be compatible with [`crate::allocator`].
 /// Payloads of real nodes are initialized Rust values; sentinel payloads are not.
 /// All links are non-null and missing children point to this tree's unique sentinel.
 /// The sentinel's parent/left/right are the root/minimum/maximum, or itself for an empty tree.
@@ -584,11 +588,11 @@ impl<T, U> TreeCleanup<T, U> {
                 self.next = parent;
                 let key = ptr::addr_of!((*node).key).cast::<T>().read();
                 let data = ptr::addr_of!((*node).data).cast::<U>().read();
-                libc::free(node.cast());
+                allocator::free(node.cast());
                 drop((key, data));
             }
         }
-        libc::free(sentinel.cast());
+        allocator::free(sentinel.cast());
         self.sentinel = ptr::null_mut();
     }
 }
@@ -622,7 +626,7 @@ fn assert_supported_alignment<T, U>() {
 
 unsafe fn allocate_node<T, U>() -> *mut Tll<T, U> {
     assert_supported_alignment::<T, U>();
-    let node = libc::malloc(size_of::<Tll<T, U>>()).cast::<Tll<T, U>>();
+    let node = allocator::alloc(size_of::<Tll<T, U>>()).cast::<Tll<T, U>>();
     if node.is_null() {
         handle_alloc_error(Layout::new::<Tll<T, U>>());
     }
