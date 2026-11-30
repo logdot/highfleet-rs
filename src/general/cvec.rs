@@ -1,15 +1,19 @@
-//! Owned, libc-allocated vectors with HighFleet's native three-pointer layout.
+//! Owned vectors with HighFleet's native three-pointer layout.
 //!
+//! Backing storage is allocated and freed through [`crate::allocator`], which defaults to `libc`
+//! and can be configured once at startup to use the game's CRT heap.
 //! Rust-constructed vectors own their allocation and initialized elements.
 //! Borrow game-owned headers through raw pointers or references; borrowing does not run their destructor.
 //! Do not use `ptr::read` to create a second owner of a borrowed native vector.
-//! Mutation and destruction require storage compatible with this process's libc allocator.
+//! Mutation and destruction require storage compatible with the configured allocator.
 //! Raw pointer elements do not imply ownership of their targets.
 //! See [`CVec`] for access, layout, cleanup, and ownership-transfer requirements.
 
+use crate::allocator;
 use serde::{Deserialize, Serialize};
 use std::{
     alloc::{handle_alloc_error, Layout},
+    ffi::c_void,
     mem::{align_of, size_of, ManuallyDrop},
     ptr,
 };
@@ -25,27 +29,27 @@ use std::{
 /// # Access
 ///
 /// The header fields are private to prevent safe code from fabricating invalid owners without changing the native layout.
-/// Use [`Self::as_slice`] to borrow initialized elements or [`Self::items`] to collect references into a Rust vector.
+/// Use [`Self::as_slice`] or [`Self::as_mut_slice`] to borrow initialized elements, or [`Self::items`] to collect references into a Rust vector.
 /// [`Self::as_ptr`] and [`Self::as_mut_ptr`] provide non-owning raw access.
 /// [`Self::len`] and [`Self::capacity`] report the initialized element count and allocation capacity.
-/// Construct vectors with [`Self::empty`] and append elements with [`Self::insert`].
+/// Construct vectors with [`Self::empty`] and mutate them with [`Self::insert`], [`Self::reserve`], [`Self::clear`], and [`Self::resize`].
 ///
 /// # Native interoperability
 ///
 /// Borrow game-owned headers rather than adopting their storage.
 /// Native storage must remain live and valid, with no conflicting access while Rust references exist.
-/// Mutating a borrowed native vector additionally requires exclusive access and libc-compatible storage.
+/// Mutating a borrowed native vector additionally requires exclusive access and storage compatible with [`crate::allocator`].
 /// [`Self::into_raw_parts`] transfers ownership without destruction.
 /// Unsafe [`Self::from_raw_parts`] adopts exclusive ownership of compatible storage.
 /// Moving an owned header into native storage with [`ptr::write`] transfers it without reclaiming the destination's previous contents.
 ///
 /// # Invariants
 ///
-/// The pointers are either all null or belong to one exclusively owned libc allocation.
+/// The pointers are either all null or belong to one exclusively owned allocation from [`crate::allocator`].
 /// Non-null pointers are ordered start <= initialized-end <= reserved-end, with reserved-end one past the allocation's element capacity.
 /// Only elements before initialized-end are initialized Rust values.
 /// Capacity in bytes must not exceed `isize::MAX`.
-/// Zero-sized elements and alignment beyond libc's malloc guarantee are unsupported.
+/// Zero-sized elements and alignment beyond the platform `malloc` guarantee are unsupported.
 #[repr(C)]
 #[derive(Debug)]
 pub struct CVec<T> {
@@ -104,7 +108,7 @@ impl<T> CVec<T> {
     ///
     /// # Safety
     ///
-    /// Pointers must be all null or describe a single live libc malloc/realloc-compatible allocation with positive capacity.
+    /// Pointers must be all null or describe a single live allocation compatible with [`crate::allocator`] with positive capacity.
     /// They must be aligned and ordered, with initialized-end and reserved-end on element boundaries within or one past the same allocation.
     /// Reserved-end must describe the usable allocation capacity, whose byte size must not exceed `isize::MAX`.
     /// Every element before initialized-end must be a valid initialized `T` that may be destroyed by Rust.
@@ -123,36 +127,97 @@ impl<T> CVec<T> {
         }
     }
 
-    /// Appends an item, allocating or growing storage with the libc allocator.
+    /// Reserves capacity for at least `additional` more elements without reallocating on later inserts.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the required capacity overflows or exceeds `isize::MAX` bytes.
+    /// Allocation failure invokes Rust's allocation-error handler.
+    pub fn reserve(&mut self, additional: usize) {
+        let len = self.len();
+        let required = len.checked_add(additional).expect("CVec capacity overflow");
+        let current_capacity = self.capacity();
+        if required <= current_capacity {
+            return;
+        }
+
+        let new_capacity = current_capacity
+            .checked_mul(2)
+            .unwrap_or(required)
+            .max(required);
+        let layout = allocation_layout::<T>(new_capacity);
+        unsafe {
+            let allocation = allocator::alloc(layout.size());
+            if allocation.is_null() {
+                handle_alloc_error(layout);
+            }
+            let new_items = allocation.cast::<T>();
+            if len != 0 {
+                ptr::copy_nonoverlapping(self.items, new_items, len);
+            }
+            let old_items = self.items;
+            self.items = new_items;
+            self.items_end = new_items.add(len);
+            self.items_rsv_end = new_items.add(new_capacity);
+            if !old_items.is_null() {
+                allocator::free(old_items.cast_mut().cast());
+            }
+        }
+    }
+
+    /// Appends an item, allocating or growing storage through [`crate::allocator`].
     ///
     /// # Panics
     ///
     /// Panics if the required capacity overflows or exceeds `isize::MAX` bytes.
     /// Allocation failure invokes Rust's allocation-error handler.
     pub fn insert(&mut self, item: T) {
-        let len = self.len();
-        if len == self.capacity() {
-            let capacity = len.checked_mul(2).expect("CVec capacity overflow").max(1);
-            let layout = allocation_layout::<T>(capacity);
-            unsafe {
-                let allocation = if self.items.is_null() {
-                    libc::malloc(layout.size())
-                } else {
-                    libc::realloc(self.items.cast_mut().cast(), layout.size())
-                };
-                if allocation.is_null() {
-                    handle_alloc_error(layout);
-                }
-                let items = allocation.cast::<T>();
-                self.items = items;
-                self.items_end = items.add(len);
-                self.items_rsv_end = items.add(capacity);
-            }
-        }
+        self.reserve(1);
         unsafe {
             self.items_end.cast_mut().write(item);
             self.items_end = self.items_end.add(1);
         }
+    }
+
+    /// Drops all initialized elements while keeping the existing allocation capacity.
+    pub fn clear(&mut self) {
+        let len = self.len();
+        if len == 0 {
+            return;
+        }
+
+        self.items_end = self.items;
+        unsafe {
+            ptr::drop_in_place(ptr::slice_from_raw_parts_mut(self.items.cast_mut(), len));
+        }
+    }
+
+    /// Resizes the vector in place so that its length equals `new_len`.
+    ///
+    /// Truncates and drops excess elements when shrinking, or clones `value` to fill new slots when growing.
+    pub fn resize(&mut self, new_len: usize, value: T)
+    where
+        T: Clone,
+    {
+        let len = self.len();
+        if new_len <= len {
+            let drop_count = len - new_len;
+            if drop_count != 0 {
+                unsafe {
+                    let tail = self.items.add(new_len).cast_mut();
+                    self.items_end = tail;
+                    ptr::drop_in_place(ptr::slice_from_raw_parts_mut(tail, drop_count));
+                }
+            }
+            return;
+        }
+
+        let additional = new_len - len;
+        self.reserve(additional);
+        for _ in 0..(additional - 1) {
+            self.insert(value.clone());
+        }
+        self.insert(value);
     }
 
     /// Borrows the initialized elements without allocating.
@@ -161,6 +226,15 @@ impl<T> CVec<T> {
             &[]
         } else {
             unsafe { std::slice::from_raw_parts(self.items, self.len()) }
+        }
+    }
+
+    /// Mutably borrows the initialized elements without allocating.
+    pub fn as_mut_slice(&mut self) -> &mut [T] {
+        if self.items.is_null() {
+            &mut []
+        } else {
+            unsafe { std::slice::from_raw_parts_mut(self.items.cast_mut(), self.len()) }
         }
     }
 
@@ -254,11 +328,11 @@ impl<T> Drop for CVec<T> {
     }
 }
 
-struct AllocationCleanup(*mut libc::c_void);
+struct AllocationCleanup(*mut c_void);
 
 impl Drop for AllocationCleanup {
     fn drop(&mut self) {
-        unsafe { libc::free(self.0) };
+        unsafe { allocator::free(self.0) };
     }
 }
 
@@ -279,7 +353,7 @@ fn assert_supported_element<T>() {
     let malloc_alignment = align_of::<libc::max_align_t>();
     assert!(
         align_of::<T>() <= malloc_alignment,
-        "CVec element alignment exceeds libc malloc alignment"
+        "CVec element alignment exceeds malloc alignment"
     );
 }
 
@@ -346,6 +420,59 @@ mod tests {
         assert_eq!(Rc::strong_count(&owner), 101);
         drop(vector);
         assert_eq!(Rc::strong_count(&owner), 1);
+    }
+
+    #[test]
+    fn clear_drops_elements_and_preserves_capacity() {
+        let owner = Rc::new(());
+        let mut vector = CVec::empty();
+        for _ in 0..4 {
+            vector.insert(owner.clone());
+        }
+        let ptr_before = vector.as_ptr();
+        let capacity_before = vector.capacity();
+
+        vector.clear();
+
+        assert!(vector.is_empty());
+        assert_eq!(vector.as_ptr(), ptr_before);
+        assert_eq!(vector.capacity(), capacity_before);
+        assert_eq!(Rc::strong_count(&owner), 1);
+    }
+
+    #[test]
+    fn resize_reuses_capacity_grows_and_shrinks() {
+        let owner = Rc::new(());
+        let mut vector = CVec::empty();
+        vector.resize(5, owner.clone());
+        assert_eq!(vector.len(), 5);
+        assert_eq!(Rc::strong_count(&owner), 6);
+
+        let ptr = vector.as_ptr();
+        vector.resize(2, owner.clone());
+        assert_eq!(vector.len(), 2);
+        assert_eq!(vector.as_ptr(), ptr);
+        assert_eq!(Rc::strong_count(&owner), 3);
+
+        vector.resize(4, owner.clone());
+        assert_eq!(vector.len(), 4);
+        assert_eq!(vector.as_ptr(), ptr);
+        assert_eq!(Rc::strong_count(&owner), 5);
+
+        vector.resize(0, owner.clone());
+        assert!(vector.is_empty());
+        assert_eq!(Rc::strong_count(&owner), 1);
+    }
+
+    #[test]
+    fn as_mut_slice_mutates_elements_in_place() {
+        let mut vector = CVec::empty();
+        assert!(vector.as_mut_slice().is_empty());
+        vector.resize(3, 1_u32);
+        for slot in vector.as_mut_slice() {
+            *slot *= 5;
+        }
+        assert_eq!(vector.as_slice(), &[5, 5, 5]);
     }
 
     #[test]
@@ -446,7 +573,7 @@ mod tests {
 
     #[test]
     fn allocated_empty_vector_frees_storage_and_can_grow() {
-        let allocation = unsafe { libc::malloc(size_of::<i32>()).cast::<i32>() };
+        let allocation = unsafe { allocator::alloc(size_of::<i32>()).cast::<i32>() };
         assert!(!allocation.is_null());
         let mut vector = unsafe { CVec::from_raw_parts(allocation, allocation, allocation.add(1)) };
         assert!(vector.is_empty());
