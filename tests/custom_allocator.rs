@@ -8,7 +8,7 @@ use std::{
 
 use highfleet::{
     allocator::{self, Allocator, AlreadyInitializedError},
-    general::CVec,
+    general::{CVec, EscadraString},
 };
 
 static INIT: Once = Once::new();
@@ -70,4 +70,35 @@ fn cvec_uses_custom_allocator_for_growth_and_drop() {
         "expected multiple allocations during growth, got {allocs}"
     );
     assert_eq!(allocs, frees, "every CVec allocation must be freed");
+}
+
+#[test]
+fn escadra_string_uses_custom_allocator_for_heap_storage() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    ensure_custom_allocator();
+
+    let allocs_before = ALLOC_COUNT.load(Ordering::Relaxed);
+    let frees_before = FREE_COUNT.load(Ordering::Relaxed);
+
+    {
+        let mut string = EscadraString::from("short");
+        assert_eq!(ALLOC_COUNT.load(Ordering::Relaxed) - allocs_before, 0);
+
+        string.set_string(&"long enough to spill onto the heap".to_string());
+        string.set_string(
+            &"even longer string that forces a replacement heap allocation".to_string(),
+        );
+        assert_eq!(
+            string.get_string(),
+            "even longer string that forces a replacement heap allocation"
+        );
+    }
+
+    let allocs = ALLOC_COUNT.load(Ordering::Relaxed) - allocs_before;
+    let frees = FREE_COUNT.load(Ordering::Relaxed) - frees_before;
+    assert_eq!(allocs, 2, "expected two heap allocations for EscadraString");
+    assert_eq!(
+        allocs, frees,
+        "every EscadraString allocation must be freed"
+    );
 }

@@ -1,8 +1,11 @@
 //! Defines a variable length string frequently used within Highfleet called an EscadraString.
 
-use libc;
+use crate::allocator;
 use serde::{Deserialize, Serialize};
-use std::fmt;
+use std::{
+    alloc::{handle_alloc_error, Layout},
+    fmt, ptr,
+};
 
 /// An union that stores either a raw 16 char string or a pointer to a raw char string.
 #[repr(C)]
@@ -23,9 +26,9 @@ union CharPointer {
 /// The string should always be null terminated.
 /// The `max_length` is 15 by default.
 ///
-/// Rust-constructed values own their heap storage and release it with `libc::free` on drop.
+/// Rust-constructed values own their heap storage and allocate/release it through [`crate::allocator`].
 /// Borrow game-owned strings through pointers/references; do not use `ptr::read` to create a second owner or drop a borrowed native value.
-/// Mutation and destruction require storage compatible with the libc allocator.
+/// Mutation and destruction require storage compatible with [`crate::allocator`].
 #[repr(C)]
 #[derive(Deserialize, Serialize)]
 #[serde(from = "String")]
@@ -66,21 +69,27 @@ impl EscadraString {
     pub fn set_string(&mut self, string: &String) {
         if self.max_length > 15 || string.len() > 15 {
             unsafe {
-                if self.max_length > 15 {
-                    libc::free(self.string.pointer as _);
-                }
-
                 let mut size: usize = (self.max_length + 1).try_into().unwrap();
                 while size <= string.len() {
-                    size *= 2;
+                    size = size
+                        .checked_mul(2)
+                        .expect("EscadraString capacity overflow");
                 }
-                let size = size;
 
-                self.string.pointer = libc::malloc(size) as *mut u8;
-                libc::memcpy(self.string.pointer as _, string.as_ptr() as _, string.len());
+                let layout = Layout::array::<u8>(size).expect("EscadraString capacity overflow");
+                let new_pointer = allocator::alloc(layout.size()) as *mut u8;
+                if new_pointer.is_null() {
+                    handle_alloc_error(layout);
+                }
 
-                *self.string.pointer.add(string.len()) = b'\0';
+                ptr::copy_nonoverlapping(string.as_ptr(), new_pointer, string.len());
+                *new_pointer.add(string.len()) = b'\0';
 
+                if self.max_length > 15 {
+                    allocator::free(self.string.pointer.cast());
+                }
+
+                self.string.pointer = new_pointer;
                 self.max_length = (size - 1) as u64;
             }
         } else {
@@ -172,7 +181,7 @@ impl Drop for EscadraString {
     fn drop(&mut self) {
         if self.max_length > 15 {
             unsafe {
-                libc::free(self.string.pointer as _);
+                allocator::free(self.string.pointer.cast());
             }
         }
     }
