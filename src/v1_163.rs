@@ -38,6 +38,9 @@ pub use npc::*;
 pub mod profile;
 pub use profile::*;
 
+pub mod hash_map;
+pub use hash_map::*;
+
 pub mod slider;
 pub use slider::*;
 

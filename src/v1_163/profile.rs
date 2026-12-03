@@ -1,5 +1,6 @@
 //! Native Profile live view for Steam 1.163, recovered from registered serialization properties.
 
+use super::HashMap;
 use crate::general::{CVec, EscadraString, ISerializable, SentinelList};
 
 /// Native Profile layout with the observed complete allocation size of `0x5E8`.
@@ -203,18 +204,14 @@ pub struct Profile {
     pub last_player_positions_known: CVec<*mut ISerializable>,
     /// Uninterpreted native state at `0x3D8..0x3F0`.
     pub unknown_03d8h: [u8; 0x18],
-    /// Opaque region at `0x3F0..0x430` containing the custom `m_trigger` container.
-    /// Its codec serializes string/float entries; the container's internal layout is not modeled.
-    pub trigger: [u8; 0x40],
-    /// Opaque region at `0x430..0x470` containing the custom `m_unlocks` container.
-    /// Its codec serializes string/float entries; the container's internal layout is not modeled.
-    pub unlocks: [u8; 0x40],
-    /// Opaque region at `0x470..0x4B0` containing the custom `m_strigger` container.
-    /// Its codec serializes string/string entries; the container's internal layout is not modeled.
-    pub strigger: [u8; 0x40],
-    /// Opaque region at `0x4B0..0x4F0` containing the custom `m_events` container.
-    /// Its codec serializes string/float entries; the container's internal layout is not modeled.
-    pub events: [u8; 0x40],
+    /// Serialized as `m_trigger`; game-owned string/float map at `0x3F0`.
+    pub trigger: HashMap<EscadraString, f32>,
+    /// Serialized as `m_unlocks`; game-owned string/float map at `0x430`.
+    pub unlocks: HashMap<EscadraString, f32>,
+    /// Serialized as `m_strigger`; game-owned string/string map at `0x470`.
+    pub strigger: HashMap<EscadraString, EscadraString>,
+    /// Serialized as `m_events`; game-owned string/float map at `0x4B0`.
+    pub events: HashMap<EscadraString, f32>,
     /// Serialized as `m_arguments`; signed integer vector at `0x4F0`.
     pub arguments: CVec<i32>,
     /// Serialized as `m_demo_state`; native storage at `0x508`.
@@ -551,14 +548,26 @@ mod tests {
             0x3d8,
             size_of::<[u8; 0x18]>(),
         ),
-        (offset_of!(Profile, trigger), 0x3f0, size_of::<[u8; 0x40]>()),
-        (offset_of!(Profile, unlocks), 0x430, size_of::<[u8; 0x40]>()),
+        (
+            offset_of!(Profile, trigger),
+            0x3f0,
+            size_of::<HashMap<EscadraString, f32>>(),
+        ),
+        (
+            offset_of!(Profile, unlocks),
+            0x430,
+            size_of::<HashMap<EscadraString, f32>>(),
+        ),
         (
             offset_of!(Profile, strigger),
             0x470,
-            size_of::<[u8; 0x40]>(),
+            size_of::<HashMap<EscadraString, EscadraString>>(),
         ),
-        (offset_of!(Profile, events), 0x4b0, size_of::<[u8; 0x40]>()),
+        (
+            offset_of!(Profile, events),
+            0x4b0,
+            size_of::<HashMap<EscadraString, f32>>(),
+        ),
         (
             offset_of!(Profile, arguments),
             0x4f0,
