@@ -23,6 +23,9 @@ pub use escadra::*;
 pub mod gui;
 pub use gui::*;
 
+pub mod item;
+pub use item::*;
+
 pub mod location;
 pub use location::*;
 
