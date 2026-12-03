@@ -32,12 +32,22 @@ pub struct Creature {
     /// Non-virtual `Body` base at offset zero.
     /// `0x14005C7A0` calls `Body::Body` and then installs the Creature table.
     pub base: Body,
-    /// Uninterpreted native state at `0x0A40..0x0A90`; not disposable padding.
-    pub unknown_0a40h: [u8; 0x50],
+    /// Uninterpreted native state at `0x0A40..0x0A68`; not disposable padding.
+    pub unknown_0a40h: [u8; 0x28],
+    /// Native `Link` at `0x0A68` to the owning strategic fleet.
+    ///
+    /// `Link::target` at `+8` is the fleet pointer (`Creature + 0xA70`) read by
+    /// `Ship_ExtractFromBattle` (`0x14020F3D3`).
+    /// The fleet is game-owned and the link does not transfer ownership.
+    pub escadra: Link,
+    /// Native fleet slot index at `0x0A80`.
+    pub escadra_index: i32,
+    /// Uninterpreted native state at `0x0A84..0x0A90`; not disposable padding.
+    pub unknown_0a84h: [u8; 0xC],
     /// Ship name compared by the design loader at `0x1401B08A0`.
     pub ship_name: EscadraString,
-    /// Uninterpreted native state at `0x0AB0..0x0AD0`; not disposable padding.
-    pub unknown_0ab0h: [u8; 0x20],
+    /// Native `m_type_name` string at `0x0AB0`; game-owned.
+    pub type_name: EscadraString,
     /// Raw playable flag; the design loader clears it for prize designs.
     pub playable: u8,
     /// Uninterpreted native state at `0x0AD1..0x0AD4`; not disposable padding.
@@ -45,8 +55,8 @@ pub struct Creature {
     /// Native side float at `0x0AD4`.
     /// Exposed as its native representation; no side values or variants are asserted here.
     pub side: f32,
-    /// Uninterpreted native state at `0x0AD8..0x0AF8`; not disposable padding.
-    pub unknown_0ad8h: [u8; 0x20],
+    /// Native `m_tarkhan` string at `0x0AD8`; game-owned.
+    pub tarkhan: EscadraString,
     /// Native `Link` at `0x0AF8`, constructed by the native Link constructor and tracking the selected ship target.
     /// `Link::target` at `+8` is the node at `0x0B00`, which may be a ship or one of its parts.
     pub target: Link,
@@ -186,8 +196,12 @@ pub struct Creature {
     pub unknown_1848h: [u8; 0x8],
     /// Native bounding radius float at `0x1850`, written by `CalculateStats`.
     pub bounding_radius: f32,
-    /// Uninterpreted native state at `0x1854..0x1A50`; not disposable padding.
-    pub unknown_1854h: [u8; 0x1fc],
+    /// Uninterpreted native state at `0x1854..0x1A20`; not disposable padding.
+    pub unknown_1854h: [u8; 0x1CC],
+    /// Native morale float at `0x1A20`.
+    pub moral: f32,
+    /// Uninterpreted native state at `0x1A24..0x1A50`; not disposable padding.
+    pub unknown_1a24h: [u8; 0x2C],
 }
 
 const _: () = {
@@ -199,12 +213,15 @@ const _: () = {
 
     assert!(offset_of!(Creature, base) == 0x0);
     assert!(offset_of!(Creature, unknown_0a40h) == 0xA40);
+    assert!(offset_of!(Creature, escadra) == 0xA68);
+    assert!(offset_of!(Creature, escadra_index) == 0xA80);
+    assert!(offset_of!(Creature, unknown_0a84h) == 0xA84);
     assert!(offset_of!(Creature, ship_name) == 0xA90);
-    assert!(offset_of!(Creature, unknown_0ab0h) == 0xAB0);
+    assert!(offset_of!(Creature, type_name) == 0xAB0);
     assert!(offset_of!(Creature, playable) == 0xAD0);
     assert!(offset_of!(Creature, unknown_0ad1h) == 0xAD1);
     assert!(offset_of!(Creature, side) == 0xAD4);
-    assert!(offset_of!(Creature, unknown_0ad8h) == 0xAD8);
+    assert!(offset_of!(Creature, tarkhan) == 0xAD8);
     assert!(offset_of!(Creature, target) == 0xAF8);
     assert!(offset_of!(Creature, unknown_0b10h) == 0xB10);
     assert!(offset_of!(Creature, retarget_timer) == 0xB28);
@@ -265,6 +282,8 @@ const _: () = {
     assert!(offset_of!(Creature, unknown_1848h) == 0x1848);
     assert!(offset_of!(Creature, bounding_radius) == 0x1850);
     assert!(offset_of!(Creature, unknown_1854h) == 0x1854);
+    assert!(offset_of!(Creature, moral) == 0x1A20);
+    assert!(offset_of!(Creature, unknown_1a24h) == 0x1A24);
 
     assert!(size_of::<Creature>() == 0x1A50);
     assert!(align_of::<Creature>() == 8);
