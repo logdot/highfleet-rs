@@ -20,14 +20,23 @@ pub use creature::*;
 pub mod escadra;
 pub use escadra::*;
 
+pub mod explosion;
+pub use explosion::*;
+
 pub mod gui;
 pub use gui::*;
 
 pub mod location;
 pub use location::*;
 
+pub mod launched;
+pub use launched::*;
+
 pub mod mark;
 pub use mark::*;
+
+pub mod missile;
+pub use missile::*;
 
 pub mod plane;
 pub use plane::*;
