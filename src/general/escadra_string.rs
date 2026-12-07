@@ -92,7 +92,7 @@ impl EscadraString {
                 *new_pointer.add(string.len()) = b'\0';
 
                 if on_heap {
-                    allocator::free(self.string.pointer.cast());
+                    self.free_heap_buffer();
                 }
 
                 self.string.pointer = new_pointer;
@@ -117,6 +117,18 @@ impl EscadraString {
         }
 
         unsafe { std::str::from_utf8(&self.string.chars[0..self.length as _]).unwrap() }
+    }
+
+    /// Frees the heap buffer, which holds `max_length` characters plus the terminator.
+    ///
+    /// # Safety
+    ///
+    /// The string must currently be on the heap, and the buffer must not be used afterwards.
+    unsafe fn free_heap_buffer(&mut self) {
+        allocator::free(
+            self.string.pointer.cast(),
+            (self.max_length + 1).try_into().unwrap(),
+        );
     }
 }
 
@@ -187,7 +199,7 @@ impl Drop for EscadraString {
     fn drop(&mut self) {
         if self.max_length > 15 {
             unsafe {
-                allocator::free(self.string.pointer.cast());
+                self.free_heap_buffer();
             }
         }
     }

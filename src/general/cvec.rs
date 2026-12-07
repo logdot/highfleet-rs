@@ -160,7 +160,10 @@ impl<T> CVec<T> {
             self.items_end = new_items.add(len);
             self.items_rsv_end = new_items.add(new_capacity);
             if !old_items.is_null() {
-                allocator::free(old_items.cast_mut().cast());
+                allocator::free(
+                    old_items.cast_mut().cast(),
+                    current_capacity * size_of::<T>(),
+                );
             }
         }
     }
@@ -315,7 +318,10 @@ impl<T> Default for CVec<T> {
 impl<T> Drop for CVec<T> {
     fn drop(&mut self) {
         if !self.items.is_null() {
-            let _allocation = AllocationCleanup(self.items.cast_mut().cast());
+            let _allocation = AllocationCleanup {
+                storage: self.items.cast_mut().cast(),
+                size: self.capacity() * size_of::<T>(),
+            };
             // Slice drop glue destroys remaining elements if one destructor panics.
             // The guard then frees storage even while unwinding.
             unsafe {
@@ -328,11 +334,14 @@ impl<T> Drop for CVec<T> {
     }
 }
 
-struct AllocationCleanup(*mut c_void);
+struct AllocationCleanup {
+    storage: *mut c_void,
+    size: usize,
+}
 
 impl Drop for AllocationCleanup {
     fn drop(&mut self) {
-        unsafe { allocator::free(self.0) };
+        unsafe { allocator::free(self.storage, self.size) };
     }
 }
 

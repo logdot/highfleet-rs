@@ -588,11 +588,11 @@ impl<T, U> TreeCleanup<T, U> {
                 self.next = parent;
                 let key = ptr::addr_of!((*node).key).cast::<T>().read();
                 let data = ptr::addr_of!((*node).data).cast::<U>().read();
-                allocator::free(node.cast());
+                free_node(node);
                 drop((key, data));
             }
         }
-        allocator::free(sentinel.cast());
+        free_node(sentinel);
         self.sentinel = ptr::null_mut();
     }
 }
@@ -631,6 +631,10 @@ unsafe fn allocate_node<T, U>() -> *mut Tll<T, U> {
         handle_alloc_error(Layout::new::<Tll<T, U>>());
     }
     node
+}
+
+unsafe fn free_node<T, U>(node: *mut Tll<T, U>) {
+    allocator::free(node.cast(), size_of::<Tll<T, U>>());
 }
 
 // The caller must exclusively own the valid subtree for the result lifetime.
