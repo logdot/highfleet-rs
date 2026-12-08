@@ -32,6 +32,7 @@ use std::{
 /// Use [`Self::as_slice`] or [`Self::as_mut_slice`] to borrow initialized elements, or [`Self::items`] to collect references into a Rust vector.
 /// [`Self::as_ptr`] and [`Self::as_mut_ptr`] provide non-owning raw access.
 /// [`Self::len`] and [`Self::capacity`] report the initialized element count and allocation capacity.
+/// [`Self::index_of`] maps a pointer to an element back to its index, which stays valid when the storage moves.
 /// Construct vectors with [`Self::empty`] and mutate them with [`Self::insert`], [`Self::reserve`], [`Self::clear`], and [`Self::resize`].
 ///
 /// # Native interoperability
@@ -268,6 +269,16 @@ impl<T> CVec<T> {
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
+
+    /// Returns the index of the initialized element that starts at `element`.
+    ///
+    /// Returns `None` for pointers outside the initialized elements or not at the start of one.
+    /// The pointer is only compared, never dereferenced.
+    pub fn index_of(&self, element: *const T) -> Option<usize> {
+        let offset = (element as usize).wrapping_sub(self.items as usize);
+        let index = offset / size_of::<T>();
+        (offset % size_of::<T>() == 0 && index < self.len()).then_some(index)
+    }
 }
 
 impl<T: Serialize> Serialize for CVec<T> {
@@ -374,6 +385,62 @@ fn allocation_layout<T>(capacity: usize) -> Layout {
 mod tests {
     use super::*;
     use std::{cell::Cell, rc::Rc};
+
+    #[test]
+    fn index_of_finds_each_initialized_element() {
+        let mut vector = CVec::empty();
+        for value in [10_u32, 20, 30] {
+            vector.insert(value);
+        }
+
+        for (index, element) in vector.as_slice().iter().enumerate() {
+            assert_eq!(vector.index_of(element), Some(index));
+        }
+    }
+
+    #[test]
+    fn index_of_rejects_pointers_outside_the_initialized_elements() {
+        let mut vector = CVec::empty();
+        vector.reserve(4);
+        for value in [10_u32, 20] {
+            vector.insert(value);
+        }
+        let start = vector.as_ptr();
+
+        for outside in [
+            start.wrapping_sub(1),
+            start.wrapping_add(2),
+            start.wrapping_add(3),
+        ] {
+            assert_eq!(vector.index_of(outside), None, "{outside:p}");
+        }
+    }
+
+    #[test]
+    fn index_of_rejects_pointers_inside_an_element() {
+        let mut vector = CVec::empty();
+        for value in [10_u64, 20] {
+            vector.insert(value);
+        }
+
+        let inside = vector.as_ptr().cast::<u8>().wrapping_add(4).cast::<u64>();
+
+        assert_eq!(vector.index_of(inside), None);
+    }
+
+    #[test]
+    fn index_of_follows_elements_when_the_vector_regrows() {
+        let mut vector = CVec::empty();
+        for value in [10_u32, 20, 30] {
+            vector.insert(value);
+        }
+        let old_start = vector.as_ptr();
+
+        vector.reserve(vector.capacity() + 1);
+
+        assert_ne!(vector.as_ptr(), old_start);
+        assert_eq!(vector.index_of(&vector.as_slice()[2]), Some(2));
+    }
 
     #[test]
     #[cfg(target_pointer_width = "64")]
