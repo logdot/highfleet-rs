@@ -210,8 +210,11 @@ mod tests {
         let allocator = recording_allocator();
         let mut words = [0usize; 4];
         let user = words.as_mut_ptr().wrapping_add(2);
-        words[1] = user as usize;
-        unsafe { allocator.deallocate(user.cast(), 0x1000) };
+        // The stored pointer equals the user pointer, a back-shift of zero.
+        unsafe {
+            user.sub(1).write(user as usize);
+            allocator.deallocate(user.cast(), 0x1000);
+        }
     }
 
     #[test]

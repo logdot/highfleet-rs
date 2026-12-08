@@ -277,7 +277,7 @@ impl<T> CVec<T> {
     pub fn index_of(&self, element: *const T) -> Option<usize> {
         let offset = (element as usize).wrapping_sub(self.items as usize);
         let index = offset / size_of::<T>();
-        (offset % size_of::<T>() == 0 && index < self.len()).then_some(index)
+        (offset.is_multiple_of(size_of::<T>()) && index < self.len()).then_some(index)
     }
 }
 
