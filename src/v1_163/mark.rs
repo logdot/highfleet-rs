@@ -1,6 +1,6 @@
 //! Native strategic-map base for Steam 1.163.
 
-use crate::general::Node;
+use crate::general::{EscadraString, Node};
 
 /// `Mark` live view with the allocation size `0x248`.
 ///
@@ -14,8 +14,15 @@ use crate::general::Node;
 pub struct Mark {
     /// Non-virtual `Node` base.
     pub base: Node,
-    /// Unmodeled state at `0x128..0x150`.
-    pub unknown_0128h: [u8; 0x28],
+    /// Native alignment float at `0x128`.
+    ///
+    /// Strategic-map consumers use its sign as the side marker: positive values
+    /// belong to the player and negative values to the enemy.
+    pub alignment: f32,
+    /// Unmodeled state at `0x12C..0x130`.
+    pub unknown_012ch: [u8; 4],
+    /// Native codename string at `0x130`; game-owned.
+    pub codename: EscadraString,
     /// Serialized as `m_position.x`.
     pub position_x: f32,
     /// Serialized as `m_position.y`.
@@ -38,7 +45,9 @@ const _: () = {
     assert!(size_of::<Mark>() == 0x248);
     assert!(align_of::<Mark>() == 8);
     assert!(offset_of!(Mark, base) == 0);
-    assert!(offset_of!(Mark, unknown_0128h) == 0x128);
+    assert!(offset_of!(Mark, alignment) == 0x128);
+    assert!(offset_of!(Mark, unknown_012ch) == 0x12C);
+    assert!(offset_of!(Mark, codename) == 0x130);
     assert!(offset_of!(Mark, position_x) == 0x150);
     assert!(offset_of!(Mark, position_y) == 0x154);
     assert!(offset_of!(Mark, speed) == 0x158);
