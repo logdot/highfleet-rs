@@ -79,14 +79,31 @@ pub struct Body {
     /// Serialized as `m_isPhysicUpdate`; native storage at `0x208`.
     /// Raw flag byte, not a Rust `bool`.
     pub is_physic_update: u8,
-    /// Uninterpreted native state at `0x209..0x210`; not disposable padding.
-    pub unknown_0209h: [u8; 0x7],
+    /// Uninterpreted native state at `0x209..0x20C`; not disposable padding.
+    pub unknown_0209h: [u8; 3],
+    /// Native mesh footprint radius at `0x20C`.
+    ///
+    /// `Body_ComputeMeshBounds` (`0x140054720`) stores half the mesh bounding-box
+    /// diagonal here; `Frame_RecomputeBounds` (`0x14011CF60`) recomputes the frame
+    /// value from its children. `Body_PickAtPoint` (`0x14002DE30`) requires a
+    /// positive radius, and AI obstacle avoidance uses it as the body radius.
+    pub radius: f32,
     /// Serialized as `m_center.x`; native storage at `0x210`.
     pub center_x: f32,
     /// Serialized as `m_center.y`; native storage at `0x214`.
     pub center_y: f32,
-    /// Uninterpreted native state at `0x218..0x24C`; not disposable padding.
-    pub unknown_0218h: [u8; 0x34],
+    /// Native mesh bounding-box width at `0x218`.
+    ///
+    /// `Body_ComputeMeshBounds` (`0x140054720`) stores the part-local width here;
+    /// `Frame_RecomputeBounds` (`0x14011CF60`) writes the frame's aggregate width.
+    pub width: f32,
+    /// Native mesh bounding-box height at `0x21C`.
+    ///
+    /// `Body_ComputeMeshBounds` (`0x140054720`) stores the part-local height here;
+    /// `Frame_RecomputeBounds` (`0x14011CF60`) writes the frame's aggregate height.
+    pub height: f32,
+    /// Uninterpreted native state at `0x220..0x24C`; not disposable padding.
+    pub unknown_0220h: [u8; 0x2C],
     /// Serialized as `refuelCounter`; native storage at `0x24C`.
     pub refuel_counter: f32,
     /// Serialized as `aimerCreatureId`; native storage at `0x250`.
@@ -467,9 +484,12 @@ mod tests {
         assert_eq!(offset_of!(Body, unknown_01fdh), 0x1fd);
         assert_eq!(offset_of!(Body, is_physic_update), 0x208);
         assert_eq!(offset_of!(Body, unknown_0209h), 0x209);
+        assert_eq!(offset_of!(Body, radius), 0x20c);
         assert_eq!(offset_of!(Body, center_x), 0x210);
         assert_eq!(offset_of!(Body, center_y), 0x214);
-        assert_eq!(offset_of!(Body, unknown_0218h), 0x218);
+        assert_eq!(offset_of!(Body, width), 0x218);
+        assert_eq!(offset_of!(Body, height), 0x21c);
+        assert_eq!(offset_of!(Body, unknown_0220h), 0x220);
         assert_eq!(offset_of!(Body, refuel_counter), 0x24c);
         assert_eq!(offset_of!(Body, aimer_creature_id), 0x250);
         assert_eq!(offset_of!(Body, survivors_penalty), 0x258);
@@ -648,10 +668,13 @@ mod tests {
             (offset_of!(Body, bullet), size_of::<u8>()),
             (offset_of!(Body, unknown_01fdh), size_of::<[u8; 0xb]>()),
             (offset_of!(Body, is_physic_update), size_of::<u8>()),
-            (offset_of!(Body, unknown_0209h), size_of::<[u8; 0x7]>()),
+            (offset_of!(Body, unknown_0209h), size_of::<[u8; 3]>()),
+            (offset_of!(Body, radius), size_of::<f32>()),
             (offset_of!(Body, center_x), size_of::<f32>()),
             (offset_of!(Body, center_y), size_of::<f32>()),
-            (offset_of!(Body, unknown_0218h), size_of::<[u8; 0x34]>()),
+            (offset_of!(Body, width), size_of::<f32>()),
+            (offset_of!(Body, height), size_of::<f32>()),
+            (offset_of!(Body, unknown_0220h), size_of::<[u8; 0x2C]>()),
             (offset_of!(Body, refuel_counter), size_of::<f32>()),
             (offset_of!(Body, aimer_creature_id), size_of::<i64>()),
             (offset_of!(Body, survivors_penalty), size_of::<u8>()),
@@ -825,3 +848,11 @@ mod tests {
         assert_eq!(end, size_of::<Body>());
     }
 }
+
+const _: () = {
+    use core::mem::offset_of;
+
+    assert!(offset_of!(Body, radius) == 0x20C);
+    assert!(offset_of!(Body, width) == 0x218);
+    assert!(offset_of!(Body, height) == 0x21C);
+};
