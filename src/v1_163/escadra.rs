@@ -1,6 +1,7 @@
 //! Native strategic fleet for Steam 1.163.
 
-use super::Mark;
+use super::{MapShip, Mark};
+use crate::general::SentinelList;
 
 /// `Escadra` live view with the allocation size `0x618`.
 ///
@@ -14,8 +15,14 @@ use super::Mark;
 pub struct Escadra {
     /// Non-virtual `Mark` base.
     pub base: Mark,
-    /// Unmodeled state at `0x248..0x3A8`.
-    pub unknown_0248h: [u8; 0x160],
+    /// Unmodeled state at `0x248..0x288`.
+    pub unknown_0248h: [u8; 0x40],
+    /// Serialized as `m_listMapShips`; non-owning sentinel list of `MapShip*` at `0x288`.
+    /// `Escadra_BuildMapShips` (`0x1400FE400`) rebuilds it and `Escadra_ClearMapShips`
+    /// (`0x1400F0F00`) virtual-deletes its entries and zeroes the count at `0x290`.
+    pub map_ships: SentinelList<*mut MapShip>,
+    /// Unmodeled state at `0x298..0x3A8`.
+    pub unknown_0298h: [u8; 0x110],
     /// Serialized as `m_role`; raw fleet role.
     pub role: i32,
     /// Unmodeled state at `0x3AC..0x498`.
@@ -39,6 +46,8 @@ const _: () = {
     assert!(align_of::<Escadra>() == 8);
     assert!(offset_of!(Escadra, base) == 0);
     assert!(offset_of!(Escadra, unknown_0248h) == 0x248);
+    assert!(offset_of!(Escadra, map_ships) == 0x288);
+    assert!(offset_of!(Escadra, unknown_0298h) == 0x298);
     assert!(offset_of!(Escadra, role) == 0x3A8);
     assert!(offset_of!(Escadra, unknown_03ach) == 0x3AC);
     assert!(offset_of!(Escadra, fuel) == 0x498);

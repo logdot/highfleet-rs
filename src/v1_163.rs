@@ -43,3 +43,6 @@ pub use slider::*;
 
 pub mod part_stats;
 pub use part_stats::*;
+
+pub mod map_ship;
+pub use map_ship::*;
