@@ -369,8 +369,21 @@ pub struct Body {
     pub light_directional: f32,
     /// Serialized as `m_shadow`; native storage at `0x944`.
     pub shadow: f32,
-    /// Uninterpreted native state at `0x948..0x9B0`; not disposable padding.
-    pub unknown_0948h: [u8; 0x68],
+    /// Uninterpreted native state at `0x948..0x95C`; not disposable padding.
+    pub unknown_0948h: [u8; 0x14],
+    /// Cached projected screen-space x at `0x95C`, written with `screen_y` by
+    /// `Body_UpdateRenderTransform` (`0x14004DD50`). This is a per-frame render cache, not the
+    /// authored `position_x` at `0x128`.
+    pub screen_x: f32,
+    /// Cached projected screen-space y at `0x960`, written with `screen_x`.
+    pub screen_y: f32,
+    /// Uninterpreted native state at `0x964..0x98C`; not disposable padding.
+    pub unknown_0964h: [u8; 0x28],
+    /// Cached inherited opacity at `0x98C`, written by `Body_UpdateRenderTransform` (`0x14004DD50`)
+    /// as this body's opacity multiplied by every ancestor's opacity. Zero means the element is not drawn.
+    pub computed_opacity: f32,
+    /// Uninterpreted native state at `0x990..0x9B0`; not disposable padding.
+    pub unknown_0990h: [u8; 0x20],
     /// Serialized as `m_floor_type`; native storage at `0x9B0`.
     pub floor_type: u64,
     /// Serialized as `m_floor`; native storage at `0x9B8`.
@@ -592,6 +605,11 @@ mod tests {
         assert_eq!(offset_of!(Body, light_directional), 0x940);
         assert_eq!(offset_of!(Body, shadow), 0x944);
         assert_eq!(offset_of!(Body, unknown_0948h), 0x948);
+        assert_eq!(offset_of!(Body, screen_x), 0x95c);
+        assert_eq!(offset_of!(Body, screen_y), 0x960);
+        assert_eq!(offset_of!(Body, unknown_0964h), 0x964);
+        assert_eq!(offset_of!(Body, computed_opacity), 0x98c);
+        assert_eq!(offset_of!(Body, unknown_0990h), 0x990);
         assert_eq!(offset_of!(Body, floor_type), 0x9b0);
         assert_eq!(offset_of!(Body, floor), 0x9b8);
         assert_eq!(offset_of!(Body, tile_group), 0x9bc);
@@ -788,7 +806,12 @@ mod tests {
             (offset_of!(Body, light_dir_y), size_of::<f32>()),
             (offset_of!(Body, light_directional), size_of::<f32>()),
             (offset_of!(Body, shadow), size_of::<f32>()),
-            (offset_of!(Body, unknown_0948h), size_of::<[u8; 0x68]>()),
+            (offset_of!(Body, unknown_0948h), size_of::<[u8; 0x14]>()),
+            (offset_of!(Body, screen_x), size_of::<f32>()),
+            (offset_of!(Body, screen_y), size_of::<f32>()),
+            (offset_of!(Body, unknown_0964h), size_of::<[u8; 0x28]>()),
+            (offset_of!(Body, computed_opacity), size_of::<f32>()),
+            (offset_of!(Body, unknown_0990h), size_of::<[u8; 0x20]>()),
             (offset_of!(Body, floor_type), size_of::<u64>()),
             (offset_of!(Body, floor), size_of::<i32>()),
             (offset_of!(Body, tile_group), size_of::<i32>()),
