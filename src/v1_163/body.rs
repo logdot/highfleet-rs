@@ -2,6 +2,7 @@
 
 use super::AircraftLogic;
 use crate::general::{CVec, EscadraString, ISerializable, Link, Node};
+use core::ffi::c_void;
 
 /// Native Body layout, with the observed complete allocation size.
 ///
@@ -36,8 +37,16 @@ pub struct Body {
     pub angle: f32,
     /// Serialized as `m_ang_velocity`; native storage at `0x13C`.
     pub ang_velocity: f32,
-    /// Uninterpreted native state at `0x140..0x188`; not disposable padding.
-    pub unknown_0140h: [u8; 0x48],
+    /// Uninterpreted native state at `0x140..0x178`; not disposable padding.
+    pub unknown_0140h: [u8; 0x38],
+    /// Native Box2D `b2Body*` at `0x178` (`m_b2b`); null when this part has no standalone physics body.
+    ///
+    /// Created by `Body_CreateB2Body` (`0x14004B330`) through `b2World_CreateBody` and destroyed by
+    /// `Body_DestroyPhysics` (`0x140024F70`). The Box2D allocation is game-owned; this raw pointer does
+    /// not transfer ownership and the `b2Body` layout is not modeled here.
+    pub b2_body: *mut c_void,
+    /// Uninterpreted native state at `0x180..0x188`; not disposable padding.
+    pub unknown_0180h: [u8; 0x8],
     /// Runtime definition-table index used by `GetStats`; native signed index at `0x188`, not serialized.
     /// A value of `-1` means no definition, and `GetStats` range-checks the index before indexing its pointer table.
     pub part_index: i32,
@@ -149,8 +158,15 @@ pub struct Body {
     pub unknown_0388h: [u8; 0x4],
     /// Serialized as `m_collision_sensor`; native storage at `0x38C`.
     pub collision_sensor: f32,
-    /// Uninterpreted native state at `0x390..0x3C4`; not disposable padding.
-    pub unknown_0390h: [u8; 0x34],
+    /// Uninterpreted native state at `0x390..0x3C0`; not disposable padding.
+    pub unknown_0390h: [u8; 0x30],
+    /// Per-projectile random launch sample at `0x3C0`, initialized to `-1.0`.
+    ///
+    /// `FireShell` (`0x1400300D0`) and `AircraftLogic_LaunchAAMissile` (`0x14000F5B0`) store a
+    /// max-of-N uniform random sample here, and `Projectile_ExplodeAndCluster` (`0x140032FB0`) keeps
+    /// non-negative values or re-samples and copies the value to spawned bomblets. A positive value
+    /// acts as launch grace for certain projectile categories. Not serialized.
+    pub launch_timer: f32,
     /// Serialized as `m_logic`; native storage at `0x3C4`.
     pub logic: i32,
     /// Serialized as `m_logic_active`; native storage at `0x3C8`.
@@ -447,6 +463,8 @@ mod tests {
         assert_eq!(offset_of!(Body, angle), 0x138);
         assert_eq!(offset_of!(Body, ang_velocity), 0x13c);
         assert_eq!(offset_of!(Body, unknown_0140h), 0x140);
+        assert_eq!(offset_of!(Body, b2_body), 0x178);
+        assert_eq!(offset_of!(Body, unknown_0180h), 0x180);
         assert_eq!(offset_of!(Body, part_index), 0x188);
         assert_eq!(offset_of!(Body, unknown_018ch), 0x18c);
         assert_eq!(offset_of!(Body, oid), 0x190);
@@ -500,6 +518,7 @@ mod tests {
         assert_eq!(offset_of!(Body, unknown_0388h), 0x388);
         assert_eq!(offset_of!(Body, collision_sensor), 0x38c);
         assert_eq!(offset_of!(Body, unknown_0390h), 0x390);
+        assert_eq!(offset_of!(Body, launch_timer), 0x3c0);
         assert_eq!(offset_of!(Body, logic), 0x3c4);
         assert_eq!(offset_of!(Body, logic_active), 0x3c8);
         assert_eq!(offset_of!(Body, unknown_03c9h), 0x3c9);
@@ -628,7 +647,9 @@ mod tests {
             (offset_of!(Body, velocity_y), size_of::<f32>()),
             (offset_of!(Body, angle), size_of::<f32>()),
             (offset_of!(Body, ang_velocity), size_of::<f32>()),
-            (offset_of!(Body, unknown_0140h), size_of::<[u8; 0x48]>()),
+            (offset_of!(Body, unknown_0140h), size_of::<[u8; 0x38]>()),
+            (offset_of!(Body, b2_body), size_of::<*mut c_void>()),
+            (offset_of!(Body, unknown_0180h), size_of::<[u8; 0x8]>()),
             (offset_of!(Body, part_index), size_of::<i32>()),
             (offset_of!(Body, unknown_018ch), size_of::<[u8; 0x4]>()),
             (offset_of!(Body, oid), size_of::<EscadraString>()),
@@ -690,7 +711,8 @@ mod tests {
             (offset_of!(Body, spasmcode), size_of::<CVec<i32>>()),
             (offset_of!(Body, unknown_0388h), size_of::<[u8; 0x4]>()),
             (offset_of!(Body, collision_sensor), size_of::<f32>()),
-            (offset_of!(Body, unknown_0390h), size_of::<[u8; 0x34]>()),
+            (offset_of!(Body, unknown_0390h), size_of::<[u8; 0x30]>()),
+            (offset_of!(Body, launch_timer), size_of::<f32>()),
             (offset_of!(Body, logic), size_of::<i32>()),
             (offset_of!(Body, logic_active), size_of::<u8>()),
             (offset_of!(Body, unknown_03c9h), size_of::<[u8; 0x3]>()),
