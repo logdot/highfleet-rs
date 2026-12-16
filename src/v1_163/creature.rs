@@ -100,8 +100,14 @@ pub struct Creature {
     pub unknown_0bf8h: [u8; 0x21],
     /// Raw prize flag set by the design loader at `0x1401B0A1D`.
     pub prize: u8,
-    /// Uninterpreted native state at `0x0C1A..0x0D70`; not disposable padding.
-    pub unknown_0c1ah: [u8; 0x156],
+    /// Uninterpreted native state at `0x0C1A..0x0C80`; not disposable padding.
+    pub unknown_0c1ah: [u8; 0x66],
+    /// Serialized as `shipLoadTime`; signed `f64` at `0x0C80`, initialized to `-4.0`.
+    /// `Escadra_RebuildMembersFromTemplates` / `ExpandFleetShips` (`0x1400F9460`) reads this value
+    /// at `0x1400F9533` and re-clones records whose load time is negative.
+    pub ship_load_time: f64,
+    /// Uninterpreted native state at `0x0C88..0x0D70`; not disposable padding.
+    pub unknown_0c88h: [u8; 0xe8],
     /// Native order-role integer at `0x0D70`, written by `Creature_InitBaseFields`.
     /// The target chooser and the battle manager test it; role values are not modeled as an enum.
     pub order_role: i32,
@@ -170,8 +176,20 @@ pub struct Creature {
     pub thrust_group_0: f32,
     /// Native engine-bank thrust sum at `0x1668`, accumulated from engine statistics.
     pub thrust_group_1: f32,
-    /// Uninterpreted native state at `0x166C..0x1838`; not disposable padding.
-    pub unknown_166ch: [u8; 0x1cc],
+    /// Uninterpreted native state at `0x166C..0x181C`; not disposable padding.
+    pub unknown_166ch: [u8; 0x1b0],
+    /// Native maximum engine temperature at `0x181C`.
+    /// `Creature_CalculateStats` (`0x14007FCF0`) tracks the maximum over the thrusters list from each
+    /// engine part's temperature at `+0x2EC`.
+    pub max_engine_temperature: f32,
+    /// Uninterpreted native state at `0x1820..0x1828`; not disposable padding.
+    pub unknown_1820h: [u8; 0x8],
+    /// Raw engine lockout flag byte at `0x1828`.
+    /// `Creature_CalculateStats` sets it to `1` when any thruster part has a non-zero `+0x810` lockout
+    /// timer, and `Creature_ResetStatAccumulators` clears it. Raw byte, not a Rust `bool`.
+    pub engine_locked: u8,
+    /// Uninterpreted native state at `0x1829..0x1838`; not disposable padding.
+    pub unknown_1829h: [u8; 0xf],
     /// Native group-0 weapon reach float at `0x1838`, read by the AI range gate and stand-off calculation.
     pub weapon_reach_group_0: f32,
     /// Native group-1 weapon reach float at `0x183C`, read by the AI range gate and stand-off calculation.
@@ -182,8 +200,13 @@ pub struct Creature {
     pub bounds_center_x: f32,
     /// Native bounding-box centre y at `0x1844`, from the same `CalculateStats` min/max calculation.
     pub bounds_center_y: f32,
-    /// Uninterpreted native state at `0x1848..0x1850`; not disposable padding.
-    pub unknown_1848h: [u8; 0x8],
+    /// Native full hull bounding-box width at `0x1848`.
+    /// `Creature_CalculateStats` (`0x14007FCF0`) stores the `Body_ComputeSubtreeExtent` (`0x140070CC0`)
+    /// width at `0x14007FF93`; formerly serialized as `m_tele_b.x`.
+    pub bounds_width: f32,
+    /// Native full hull bounding-box height at `0x184C`, stored with `bounds_width`.
+    /// Formerly serialized as `m_tele_b.y`.
+    pub bounds_height: f32,
     /// Native bounding radius float at `0x1850`, written by `CalculateStats`.
     pub bounding_radius: f32,
     /// Uninterpreted native state at `0x1854..0x1A50`; not disposable padding.
@@ -226,6 +249,8 @@ const _: () = {
     assert!(offset_of!(Creature, unknown_0bf8h) == 0xBF8);
     assert!(offset_of!(Creature, prize) == 0xC19);
     assert!(offset_of!(Creature, unknown_0c1ah) == 0xC1A);
+    assert!(offset_of!(Creature, ship_load_time) == 0xC80);
+    assert!(offset_of!(Creature, unknown_0c88h) == 0xC88);
     assert!(offset_of!(Creature, order_role) == 0xD70);
     assert!(offset_of!(Creature, unknown_0d74h) == 0xD74);
     assert!(offset_of!(Creature, parts) == 0x1330);
@@ -258,11 +283,16 @@ const _: () = {
     assert!(offset_of!(Creature, thrust_group_0) == 0x1664);
     assert!(offset_of!(Creature, thrust_group_1) == 0x1668);
     assert!(offset_of!(Creature, unknown_166ch) == 0x166C);
+    assert!(offset_of!(Creature, max_engine_temperature) == 0x181C);
+    assert!(offset_of!(Creature, unknown_1820h) == 0x1820);
+    assert!(offset_of!(Creature, engine_locked) == 0x1828);
+    assert!(offset_of!(Creature, unknown_1829h) == 0x1829);
     assert!(offset_of!(Creature, weapon_reach_group_0) == 0x1838);
     assert!(offset_of!(Creature, weapon_reach_group_1) == 0x183C);
     assert!(offset_of!(Creature, bounds_center_x) == 0x1840);
     assert!(offset_of!(Creature, bounds_center_y) == 0x1844);
-    assert!(offset_of!(Creature, unknown_1848h) == 0x1848);
+    assert!(offset_of!(Creature, bounds_width) == 0x1848);
+    assert!(offset_of!(Creature, bounds_height) == 0x184C);
     assert!(offset_of!(Creature, bounding_radius) == 0x1850);
     assert!(offset_of!(Creature, unknown_1854h) == 0x1854);
 
