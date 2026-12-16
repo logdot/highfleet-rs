@@ -28,8 +28,16 @@ pub struct Mark {
     pub unknown_0160h: [u8; 8],
     /// Serialized as `m_altitude`.
     pub altitude: f32,
-    /// Unmodeled state at `0x16C..0x248`.
-    pub unknown_016ch: [u8; 0xdc],
+    /// Unmodeled state at `0x16C..0x188`.
+    pub unknown_016ch: [u8; 0x1c],
+    /// Serialized as `m_unready`; float countdown at `0x188`.
+    ///
+    /// `Mark_UpdateIntel` (`0x140119140`) decrements it by elapsed hours and compares it against
+    /// `m_reaction_time`. Native defender deployment treats a fleet at altitude zero with
+    /// `unready == 0` as airborne.
+    pub unready: f32,
+    /// Unmodeled state at `0x18C..0x248`.
+    pub unknown_018ch: [u8; 0xbc],
 }
 
 const _: () = {
@@ -46,4 +54,6 @@ const _: () = {
     assert!(offset_of!(Mark, unknown_0160h) == 0x160);
     assert!(offset_of!(Mark, altitude) == 0x168);
     assert!(offset_of!(Mark, unknown_016ch) == 0x16C);
+    assert!(offset_of!(Mark, unready) == 0x188);
+    assert!(offset_of!(Mark, unknown_018ch) == 0x18C);
 };
